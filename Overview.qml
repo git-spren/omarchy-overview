@@ -21,10 +21,25 @@ Item {
   property var manifest: null
 
   property bool opened: false
-  // The screen the overlay is on: OverlayWindow's while shown (it re-picks it
-  // after a monitor unplug), else the focused monitor's, so geometry and the
-  // wallpaper decode size (needed before the first open) agree with the surface.
-  readonly property var targetScreen: panel.targetScreen || panel.focusedScreen()
+  // The screen the overlay is on: OverlayWindow's once its content is revealed
+  // (the surface's real screen, stable while shown, re-picked after a monitor
+  // unplug), else the focused monitor's, so geometry and the wallpaper decode
+  // size (needed before the first open) agree with the surface. Before the
+  // reveal OverlayWindow's may be Qt's default screen (4.6 lets the compositor
+  // place the surface) or null (closed, remapping).
+  readonly property var targetScreen: panel.contentRevealed && panel.targetScreen
+    ? panel.targetScreen : root.focusedScreen()
+
+  // The Quickshell screen of Hyprland's focused monitor (the first screen if
+  // none matches). Our own: OverlayWindow dropped its focusedScreen() in 4.6.
+  function focusedScreen() {
+    var monitor = Hyprland.focusedMonitor
+    var name = monitor ? String(monitor.name || "") : ""
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++)
+      if (screens[i].name === name) return screens[i]
+    return screens.length > 0 ? screens[0] : null
+  }
 
   // groups: [{ workspace, label, sub, toplevels: [HyprlandToplevel], firstIndex }], one per workspace
   // flat:   [{ group, item, toplevel }] in group order, for keyboard navigation
@@ -1572,9 +1587,10 @@ Item {
     return result === undefined || result === null ? "ok" : String(result)
   }
 
-  // The shell's overlay surface (qs.Ui, Omarchy 4.5): maps on the focused output,
-  // keeps the content transparent until the output's size and scale are in
-  // (contentRevealed), survives a monitor unplug, mirrors for RTL languages.
+  // The shell's overlay surface (qs.Ui, Omarchy 4.5+): maps on the focused output
+  // (4.6: placed by the compositor), keeps the content transparent until the
+  // output's size and scale are in (contentRevealed), survives a monitor unplug,
+  // mirrors for RTL languages.
   OverlayWindow {
     id: panel
     shown: root.opened
